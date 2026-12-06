@@ -350,19 +350,27 @@ pub fn find_codex(configured: &Path) -> Option<PathBuf> {
 }
 
 pub fn find_agy() -> Option<PathBuf> {
+    find_cli("agy")
+}
+
+pub fn find_claude() -> Option<PathBuf> {
+    find_cli("claude")
+}
+
+fn find_cli(name: &str) -> Option<PathBuf> {
     let paths = env::split_paths(&env::var_os("PATH").unwrap_or_default())
         .chain(["/usr/local/bin", "/usr/bin", "/bin"].map(PathBuf::from))
         .collect::<Vec<_>>();
     let home = env::var_os("HOME").map(PathBuf::from);
-    find_agy_in(&paths, home.as_deref())
+    find_cli_in(name, &paths, home.as_deref())
 }
 
-fn find_agy_in(paths: &[PathBuf], home: Option<&Path>) -> Option<PathBuf> {
+fn find_cli_in(name: &str, paths: &[PathBuf], home: Option<&Path>) -> Option<PathBuf> {
     paths
         .iter()
         .filter(|path| path.is_absolute())
-        .map(|path| path.join("agy"))
-        .chain(home.map(|path| path.join(".local/bin/agy")))
+        .map(|path| path.join(name))
+        .chain(home.map(|path| path.join(".local/bin").join(name)))
         .find(|path| validate_executable(path).is_ok())
 }
 
@@ -486,6 +494,6 @@ mod discovery_tests {
         fs::create_dir_all(agy.parent().unwrap()).unwrap();
         fs::write(&agy, "#!/bin/sh\nexit 0\n").unwrap();
         fs::set_permissions(&agy, fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(find_agy_in(&[], Some(home)), Some(agy));
+        assert_eq!(find_cli_in("agy", &[], Some(home)), Some(agy));
     }
 }

@@ -11,8 +11,16 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Refresh a little before expiry so a request never races the deadline.
+const REFRESH_MARGIN_MS: i64 = 60_000;
+/// Avoid re-running the CLI every tick when the session is truly gone.
+const REFRESH_COOLDOWN: Duration = Duration::from_secs(300);
+
 pub struct ClaudeProvider {
     credentials: PathBuf,
+    /// Claude CLI used to renew an expired session; it rewrites its own credentials.
+    executable: Option<PathBuf>,
+    last_refresh: tokio::sync::Mutex<Option<Instant>>,
     client: reqwest::Client,
     account_id: String,
     retry_at: Mutex<Option<Instant>>,
@@ -42,6 +50,8 @@ impl ClaudeProvider {
             .ok_or(Error::ClaudeAuth)?;
         Ok(Self {
             credentials: root.join(".credentials.json"),
+            executable: crate::config::find_claude(),
+            last_refresh: tokio::sync::Mutex::new(None),
             client: reqwest::Client::builder()
                 .timeout(Duration::from_secs(10))
                 .redirect(reqwest::redirect::Policy::none())
@@ -53,23 +63,46 @@ impl ClaudeProvider {
         })
     }
 
-    fn credentials(&self) -> Result<OAuth> {
+    fn read_credentials(&self) -> Result<OAuth> {
         let bytes = std::fs::read(&self.credentials).map_err(|_| Error::ClaudeAuth)?;
         let credentials: Credentials =
             serde_json::from_slice(&bytes).map_err(|_| Error::ClaudeAuth)?;
         let oauth = credentials.oauth;
-        if oauth.access_token.trim().is_empty()
-            || oauth
-                .expires_at
-                .is_some_and(|t| t <= Utc::now().timestamp_millis())
-        {
+        if oauth.access_token.trim().is_empty() {
+            return Err(Error::ClaudeAuth);
+        }
+        Ok(oauth)
+    }
+
+    fn expires_within(oauth: &OAuth, margin_ms: i64) -> bool {
+        oauth
+            .expires_at
+            .is_some_and(|t| t <= Utc::now().timestamp_millis() + margin_ms)
+    }
+
+    /// Reads the CLI session; when it has (nearly) expired, lets the Claude CLI renew it
+    /// with `claude doctor`, which refreshes OAuth without running inference.
+    async fn credentials(&self) -> Result<OAuth> {
+        let oauth = self.read_credentials()?;
+        if !Self::expires_within(&oauth, REFRESH_MARGIN_MS) {
+            return Ok(oauth);
+        }
+        if let Some(executable) = &self.executable {
+            let mut last = self.last_refresh.lock().await;
+            if last.is_none_or(|at| at.elapsed() >= REFRESH_COOLDOWN) {
+                *last = Some(Instant::now());
+                run_refresh(executable).await;
+            }
+        }
+        let oauth = self.read_credentials()?;
+        if Self::expires_within(&oauth, 0) {
             return Err(Error::ClaudeAuth);
         }
         Ok(oauth)
     }
 
     pub async fn auth_status(&self) -> Result<Option<AccountInfo>> {
-        let oauth = self.credentials()?;
+        let oauth = self.credentials().await?;
         Ok(Some(AccountInfo {
             email: None,
             plan: oauth.subscription_type,
@@ -90,7 +123,7 @@ impl ClaudeProvider {
         {
             return Err(Error::ClaudeRateLimited);
         }
-        let oauth = self.credentials()?;
+        let oauth = self.credentials().await?;
         let mut response = self
             .client
             .get(endpoint)
@@ -139,6 +172,24 @@ impl ClaudeProvider {
             snapshot: map_usage(value, &self.account_id)?,
             sequence: self.sequence.fetch_add(1, Ordering::Relaxed) + 1,
         })
+    }
+}
+
+async fn run_refresh(executable: &std::path::Path) {
+    let mut command = tokio::process::Command::new(executable);
+    command
+        .arg("doctor")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+    // doctor reads settings from the working directory; keep it out of arbitrary ones.
+    if let Some(home) = std::env::var_os("HOME") {
+        command.current_dir(home);
+    }
+    let result = tokio::time::timeout(Duration::from_secs(30), command.status()).await;
+    if !matches!(result, Ok(Ok(status)) if status.success()) {
+        tracing::warn!("Pembaruan sesi Claude melalui CLI gagal");
     }
 }
 
@@ -255,6 +306,8 @@ mod tests {
         (
             ClaudeProvider {
                 credentials,
+                executable: None,
+                last_refresh: tokio::sync::Mutex::new(None),
                 client: reqwest::Client::builder()
                     .timeout(Duration::from_millis(100))
                     .build()
@@ -444,6 +497,45 @@ mod tests {
             provider.auth_status().await,
             Err(Error::ClaudeAuth)
         ));
+    }
+
+    #[tokio::test]
+    async fn renews_expired_session_through_cli_once_per_cooldown() {
+        use std::os::unix::fs::PermissionsExt;
+        let (mut provider, dir) = provider();
+        let expired = json!({"claudeAiOauth":{"accessToken":"old","expiresAt":1}}).to_string();
+        std::fs::write(&provider.credentials, &expired).unwrap();
+        let renewed = dir.path().join("renewed.json");
+        std::fs::write(
+            &renewed,
+            json!({"claudeAiOauth":{"accessToken":"new","expiresAt":4102444800000_i64}})
+                .to_string(),
+        )
+        .unwrap();
+        let calls = dir.path().join("calls");
+        let script = dir.path().join("claude");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\n[ \"$1\" = doctor ] || exit 2\necho x >> '{}'\ncp '{}' '{}'\n",
+                calls.display(),
+                renewed.display(),
+                provider.credentials.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        provider.executable = Some(script);
+
+        assert!(provider.auth_status().await.unwrap().is_some());
+        assert_eq!(provider.read_credentials().unwrap().access_token, "new");
+        // Still logged out after renewal: within cooldown the CLI is not run again.
+        std::fs::write(&provider.credentials, &expired).unwrap();
+        assert!(matches!(
+            provider.auth_status().await,
+            Err(Error::ClaudeAuth)
+        ));
+        assert_eq!(std::fs::read_to_string(&calls).unwrap().lines().count(), 1);
     }
 
     #[tokio::test]

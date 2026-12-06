@@ -252,8 +252,13 @@ Field konfigurasi opsional: `selected_provider = "openai"`, `"anthropic"`, atau 
 Claude memakai sesi langganan yang sudah login melalui `claude auth login`.
 Kredensial dibaca dari `$CLAUDE_CONFIG_DIR/.credentials.json`, dengan default
 `~/.claude/.credentials.json`; variabel tersebut harus tersedia pada proses layanan.
-Quota Pulse tidak menulis, menghapus, atau memperbarui token Claude. Jika sesi
-kedaluwarsa, login/perbarui sesi melalui CLI lalu pilih **Segarkan**.
+Quota Pulse tidak menulis atau menghapus token Claude. Jika access token
+kedaluwarsa (atau tersisa <1 menit), Quota Pulse menjalankan `claude doctor`
+(tanpa inference) agar Claude CLI memperbarui sesinya sendiri, lalu membaca ulang
+kredensial; maksimal sekali per 5 menit. Dengan begitu kuota Claude tetap termuat
+saat startup tanpa membuka CLI. Executable `claude` dicari di `PATH` dan
+`~/.local/bin`. Jika refresh token juga tidak valid, login ulang melalui
+`claude auth login` lalu pilih **Segarkan**.
 API key dan sesi Bedrock/Vertex tidak didukung untuk kuota langganan ini.
 
 Antigravity memakai sesi CLI yang sudah ada. Quota Pulse menjalankan
