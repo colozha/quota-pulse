@@ -593,7 +593,6 @@ impl Runtime {
                     {
                         self.state.usage = Some(update.snapshot);
                         self.state.error = None;
-                        self.state.error = None;
                         tracing::info!("Kuota diperbarui");
                     }
                     Ok(_) => (),

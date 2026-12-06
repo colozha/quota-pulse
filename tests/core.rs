@@ -754,10 +754,7 @@ fn antigravity_is_a_read_only_default_provider() {
         ..Default::default()
     };
     let usage_view = UiSnapshot::new(&state, &config);
-    assert_eq!(
-        usage_view.limits[0].label,
-        "Gemini Models · Weekly Limit Remaining"
-    );
+    assert_eq!(usage_view.limits[0].label, "Gemini · Weekly");
     assert_eq!(
         Config::parse(&toml::to_string(&config).unwrap())
             .unwrap()

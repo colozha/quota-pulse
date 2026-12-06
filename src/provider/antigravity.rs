@@ -48,6 +48,7 @@ impl AntigravityProvider {
             Command::new(&self.executable)
                 .args(["usage", "--output-format", "json"])
                 .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
                 .kill_on_drop(true)
                 .output(),
         )
@@ -89,6 +90,7 @@ pub fn map_usage(value: Value, account_id: &str) -> Result<UsageSnapshot> {
             .get("name")
             .and_then(Value::as_str)
             .ok_or(Error::AntigravityProtocol)?;
+        let short_group = group_name.strip_suffix(" Models").unwrap_or(group_name);
         let buckets = group
             .get("buckets")
             .and_then(Value::as_array)
@@ -108,7 +110,12 @@ pub fn map_usage(value: Value, account_id: &str) -> Result<UsageSnapshot> {
                 .and_then(Value::as_str)
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("{group_name}:{name}"));
-            let window = bucket.get("window").and_then(Value::as_str);
+            let window_minutes = match bucket.get("window").and_then(Value::as_str) {
+                Some("five_hour" | "five-hour" | "5h") => Some(300),
+                Some("weekly" | "seven_day" | "seven-day") => Some(10080),
+                Some("monthly" | "thirty_day" | "thirty-day") => Some(43200),
+                _ => None,
+            };
             let resets_at = match bucket.get("reset_time").filter(|v| !v.is_null()) {
                 None => None,
                 Some(value) => Some(
@@ -119,14 +126,14 @@ pub fn map_usage(value: Value, account_id: &str) -> Result<UsageSnapshot> {
             };
             limits.push(UsageLimit {
                 id,
-                label: format!("{group_name} · {name}"),
-                used_percent: (1.0 - remaining) * 100.0,
-                window_minutes: match window {
-                    Some("five_hour" | "five-hour" | "5h") => Some(300),
-                    Some("weekly" | "seven_day" | "seven-day") => Some(10080),
-                    Some("monthly" | "thirty_day" | "thirty-day") => Some(43200),
-                    _ => None,
+                // Known windows get a localized period appended by the UI
+                // ("Gemini · Weekly"); unknown ones keep the bucket name.
+                label: match window_minutes {
+                    Some(_) => short_group.into(),
+                    None => format!("{short_group} · {name}"),
                 },
+                used_percent: (1.0 - remaining) * 100.0,
+                window_minutes,
                 resets_at,
             });
         }

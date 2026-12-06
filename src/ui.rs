@@ -136,7 +136,14 @@ impl UiSnapshot {
                         };
                         LimitView {
                             label: if usage.provider == ProviderId::Antigravity {
-                                display_text(&limit.label)
+                                match limit.window_minutes {
+                                    Some(_) => format!(
+                                        "{} · {}",
+                                        display_text(&limit.label),
+                                        i18n::period(language, &limit.id, limit.window_minutes)
+                                    ),
+                                    None => display_text(&limit.label),
+                                }
                             } else {
                                 i18n::period(language, &limit.id, limit.window_minutes)
                             },
