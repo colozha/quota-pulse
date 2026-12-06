@@ -1,0 +1,26 @@
+# Build output
+/target/
+/dist/
+*.rpm
+
+# Secrets / local config
+/auth.json
+.env
+.env.*
+config.toml
+*.pem
+*.key
+
+# Logs & caches
+*.log
+__pycache__/
+*.pyc
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Claude Code local
+.claude/settings.local.json

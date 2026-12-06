@@ -1,0 +1,14 @@
+selected_provider = "openai"
+language = "en"
+theme = "light"
+refresh_interval_seconds = 90
+warning_threshold = 50
+critical_threshold = 20
+codex_path = "codex"
+
+[[accounts]]
+id = "openai-default"
+provider = "openai"
+display_name = "OpenAI · Codex"
+enabled = true
+

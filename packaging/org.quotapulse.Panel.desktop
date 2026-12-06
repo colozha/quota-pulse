@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Quota Pulse
+Comment=Monitor coding assistant quotas
+Comment[id]=Pantau kuota coding assistant
+Exec=/usr/bin/quota-pulse --open
+Icon=org.quotapulse.Panel
+Terminal=false
+Categories=Utility;
+Keywords=Codex;Claude;Antigravity;Quota;OpenAI;Google;
+StartupNotify=true
+DBusActivatable=false

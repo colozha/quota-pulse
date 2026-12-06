@@ -1,0 +1,2 @@
+FROM registry.fedoraproject.org/fedora:44
+RUN dnf -y install cargo rust gcc gtk4-devel rpm-build systemd-rpm-macros librsvg2-tools desktop-file-utils rpmlint python3 && dnf clean all

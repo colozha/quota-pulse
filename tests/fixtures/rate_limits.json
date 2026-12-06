@@ -1,0 +1,14 @@
+{
+  "rateLimits": { "primary": { "usedPercent": 80, "windowDurationMins": 300, "resetsAt": 1791129600 } },
+  "rateLimitsByLimitId": {
+    "codex": {
+      "limitId": "codex",
+      "primary": { "usedPercent": 17, "windowDurationMins": 300, "resetsAt": 1791129600 },
+      "secondary": { "usedPercent": 9, "windowDurationMins": 10080, "resetsAt": 1791734400 },
+      "credits": { "balance": "12.5", "hasCredits": true, "unlimited": false }
+    },
+    "codex_other": { "primary": { "usedPercent": 99, "windowDurationMins": 15 } }
+  },
+  "rateLimitResetCredits": { "availableCount": 3, "credits": [{ "id": "synthetic-credit" }] },
+  "futureField": true
+}

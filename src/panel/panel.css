@@ -1,0 +1,20 @@
+.app-title { font-weight: 700; }
+.provider-title { font-size: 17px; font-weight: 700; }
+.section-title { font-weight: 700; }
+.limit-title, .percentage, .detail-value { font-weight: 600; }
+.percentage { font-feature-settings: "tnum"; }
+.secondary { color: alpha(@theme_fg_color, 0.75); font-size: 12px; }
+.problem { color: @theme_fg_color; }
+.quota-bar trough { min-height: 8px; border-radius: 4px; }
+.quota-bar progress { min-height: 8px; border-radius: 4px; transition: background-color 150ms ease-out; }
+.quota-bar.normal progress { background: #23805a; border-color: #23805a; }
+.quota-bar.warning progress { background: #ad7108; border-color: #ad7108; }
+.quota-bar.critical progress { background: #c43b4b; border-color: #c43b4b; }
+
+.connection-dot { border-radius: 50%; min-width: 10px; min-height: 10px; }
+.connection-dot.connected { background-color: #23805a; }
+.connection-dot.disconnected { background-color: #c43b4b; }
+
+.dark .quota-bar.normal progress, .dark .connection-dot.connected { background-color: #49b488; border-color: #49b488; }
+.dark .quota-bar.warning progress { background-color: #daa33c; border-color: #daa33c; }
+.dark .quota-bar.critical progress, .dark .connection-dot.disconnected { background-color: #e56b7a; border-color: #e56b7a; }
